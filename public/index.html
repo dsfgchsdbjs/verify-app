@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zugang</title><meta name="theme-color" content="#080c0a"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/style.css"></head>
+<body><div class="lang" id="lang"></div><div class="wrap" id="app"></div>
+<script src="/bg.js"></script><script>if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})</script>
+<script>
+var L={
+de:{title:'Verifizierung',sub:'Bevor du Zugang bekommst, musst du dich kurz verifizieren.',plate:'Kennzeichen',platePh:'z. B. M-AB 1234',photo:'Bild vom Auto',brand:'Automarke',brandPh:'z. B. BMW',model:'Modell (optional)',modelPh:'z. B. M3',insta:'Instagram-Name',send:'Absenden',
+consent:'Ich bin damit einverstanden, dass meine Angaben (Kennzeichen, Foto, Marke, Instagram-Name) zur Verifizierung gespeichert werden. Abgelehnte Anfragen werden nach {r} Tagen, unbearbeitete nach {p} Tagen automatisch gelöscht.',contact:' Löschwunsch an: ',
+rejBadge:'Abgelehnt',rejMsg:'Deine letzte Anfrage wurde abgelehnt. Du kannst es mit korrekten Angaben erneut versuchen.',fill:'Bitte Kennzeichen, Bild, Marke und Instagram-Name ausfüllen.',needConsent:'Bitte stimme der Speicherung deiner Daten zu.',imgFail:'Bild konnte nicht gelesen werden.',
+pendTitle:'Wird geprüft …',pendText:'Deine Angaben sind eingegangen. Diese Seite aktualisiert sich automatisch, sobald du freigegeben bist.',pendBadge:'Warten auf Freigabe',
+proof:'Wichtig: Auf dem Foto muss ein Zettel mit deinem Instagram-Namen und dem heutigen Datum neben dem Auto liegen. Das Kennzeichen muss lesbar sein.',r_plate:'Das Kennzeichen auf dem Foto ist nicht lesbar.',r_proof:'Der Zettel mit Instagram-Name und Datum fehlt auf dem Foto.',r_photo:'Das Foto passt nicht zu Auto oder Kennzeichen.',r_insta:'Der Instagram-Name stimmt nicht.',reasonLbl:'Grund: ',
+banTitle:'Zugang entzogen',banText:'Dein Zugang wurde entzogen. Eine erneute Anfrage mit diesen Angaben ist nicht möglich.',err_banned:'Für diese Angaben ist keine Anfrage möglich.',
+soon:'SOON',d:'Tage',h:'Std',m:'Min',s:'Sek',open:'Link öffnen',
+err_spam:'Bitte kurz warten und noch einmal senden.',err_consent:'Bitte stimme der Speicherung deiner Daten zu.',err_input:'Bitte Kennzeichen und gültigen Instagram-Namen angeben.',err_brand:'Bitte die Automarke angeben.',err_photo:'Bitte ein gültiges Bild hochladen.',err_dup:'Für dieses Kennzeichen oder diesen Instagram-Namen gibt es bereits eine Anfrage.',err_rate:'Zu viele Versuche. Bitte später erneut probieren.',err_server:'Serverfehler. Bitte später erneut probieren.',err_net:'Keine Verbindung. Bitte erneut versuchen.'},
+en:{title:'Verification',sub:'You need to verify yourself briefly before you get access.',plate:'License plate',platePh:'e.g. M-AB 1234',photo:'Photo of the car',brand:'Car brand',brandPh:'e.g. BMW',model:'Model (optional)',modelPh:'e.g. M3',insta:'Instagram name',send:'Submit',
+consent:'I agree that my details (license plate, photo, brand, Instagram name) are stored for verification. Rejected requests are deleted automatically after {r} days, unprocessed ones after {p} days.',contact:' Deletion requests to: ',
+rejBadge:'Rejected',rejMsg:'Your last request was rejected. You can try again with correct details.',fill:'Please fill in license plate, photo, brand and Instagram name.',needConsent:'Please agree to the storage of your data.',imgFail:'The image could not be read.',
+pendTitle:'Under review …',pendText:'Your details have been received. This page updates automatically as soon as you are approved.',pendBadge:'Waiting for approval',
+proof:'Important: The photo must show a note with your Instagram name and today’s date next to the car. The license plate must be readable.',r_plate:'The license plate is not readable in the photo.',r_proof:'The note with Instagram name and date is missing in the photo.',r_photo:'The photo does not match the car or license plate.',r_insta:'The Instagram name does not match.',reasonLbl:'Reason: ',
+banTitle:'Access revoked',banText:'Your access has been revoked. A new request with these details is not possible.',err_banned:'No request is possible with these details.',
+soon:'SOON',d:'Days',h:'Hrs',m:'Min',s:'Sec',open:'Open link',
+err_spam:'Please wait a moment and send again.',err_consent:'Please agree to the storage of your data.',err_input:'Please enter a license plate and a valid Instagram name.',err_brand:'Please enter the car brand.',err_photo:'Please upload a valid image.',err_dup:'A request already exists for this license plate or Instagram name.',err_rate:'Too many attempts. Please try again later.',err_server:'Server error. Please try again later.',err_net:'No connection. Please try again.'},
+fr:{title:'Vérification',sub:'Tu dois d’abord te faire vérifier brièvement pour obtenir l’accès.',plate:'Plaque d’immatriculation',platePh:'ex. M-AB 1234',photo:'Photo de la voiture',brand:'Marque',brandPh:'ex. BMW',model:'Modèle (facultatif)',modelPh:'ex. M3',insta:'Nom Instagram',send:'Envoyer',
+consent:'J’accepte que mes données (plaque, photo, marque, nom Instagram) soient enregistrées pour la vérification. Les demandes refusées sont supprimées automatiquement après {r} jours, celles non traitées après {p} jours.',contact:' Demande de suppression à : ',
+rejBadge:'Refusé',rejMsg:'Ta dernière demande a été refusée. Tu peux réessayer avec des informations correctes.',fill:'Merci de remplir la plaque, la photo, la marque et le nom Instagram.',needConsent:'Merci d’accepter l’enregistrement de tes données.',imgFail:'L’image n’a pas pu être lue.',
+pendTitle:'Vérification en cours …',pendText:'Tes informations ont été reçues. Cette page se met à jour automatiquement dès que tu es validé.',pendBadge:'En attente de validation',
+proof:'Important : la photo doit montrer un papier avec ton nom Instagram et la date du jour à côté de la voiture. La plaque doit être lisible.',r_plate:'La plaque n’est pas lisible sur la photo.',r_proof:'Le papier avec le nom Instagram et la date manque sur la photo.',r_photo:'La photo ne correspond pas à la voiture ou à la plaque.',r_insta:'Le nom Instagram ne correspond pas.',reasonLbl:'Raison : ',
+banTitle:'Accès retiré',banText:'Ton accès a été retiré. Une nouvelle demande avec ces informations n’est pas possible.',err_banned:'Aucune demande n’est possible avec ces informations.',
+soon:'BIENTÔT',d:'Jours',h:'H',m:'Min',s:'Sec',open:'Ouvrir le lien',
+err_spam:'Merci d’attendre un instant et de renvoyer.',err_consent:'Merci d’accepter l’enregistrement de tes données.',err_input:'Merci d’indiquer une plaque et un nom Instagram valides.',err_brand:'Merci d’indiquer la marque.',err_photo:'Merci d’envoyer une image valide.',err_dup:'Une demande existe déjà pour cette plaque ou ce nom Instagram.',err_rate:'Trop de tentatives. Réessaie plus tard.',err_server:'Erreur du serveur. Réessaie plus tard.',err_net:'Pas de connexion. Réessaie.'}
+};
+var lang=null;try{lang=localStorage.getItem('lang')}catch(e){}
+if(!lang||!L[lang])lang=((navigator.language||'de').slice(0,2));
+if(!L[lang])lang='de';
+function t(k){return (L[lang]&&L[lang][k])||L.de[k]||k}
+function attr(s){return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}
+
+var app=document.getElementById('app'),TK='verify_token',photoData='',poll=null,tick=null,cfgData=null,view={n:'init'};
+function pad(n){return String(n).padStart(2,'0')}
+function el(h){app.innerHTML=h}
+function stop(){clearInterval(poll);clearInterval(tick)}
+
+function langBar(){
+  document.documentElement.lang=lang;
+  document.getElementById('lang').innerHTML=['de','en','fr'].map(function(l){return '<button data-l="'+l+'" class="'+(l===lang?'on':'')+'">'+l.toUpperCase()+'</button>'}).join('');
+  document.querySelectorAll('#lang button').forEach(function(b){b.onclick=function(){
+    var f=snapshot();lang=b.dataset.l;try{localStorage.setItem('lang',lang)}catch(e){}
+    langBar();render(f);
+  }});
+}
+function snapshot(){
+  if(view.n!=='form')return null;
+  var g=function(i){var e=document.getElementById(i);return e?e.value:''};
+  var c=document.getElementById('consent');
+  return {plate:g('plate'),brand:g('brand'),model:g('model'),insta:g('insta'),consent:!!(c&&c.checked)};
+}
+function render(f){
+  if(view.n==='form')form(view.rejected,f||null,view.reason);
+  else if(view.n==='pending')pending();
+  else if(view.n==='banned')banned();
+  else if(view.n==='soon')soon(view.r);
+}
+
+async function loadCfg(){
+  try{cfgData=await (await fetch('/api/config')).json()}catch(e){cfgData={rejectedDays:14,pendingDays:60,contact:'',brands:[]}}
+}
+function consentText(){
+  var c=cfgData||{rejectedDays:14,pendingDays:60,contact:''};
+  return t('consent').replace('{r}',c.rejectedDays).replace('{p}',c.pendingDays)+(c.contact?t('contact')+c.contact:'');
+}
+
+async function check(){
+  var tk=localStorage.getItem(TK);
+  if(!tk)return form();
+  try{
+    var r=await (await fetch('/api/status?token='+encodeURIComponent(tk))).json();
+    if(r.status==='unknown'){localStorage.removeItem(TK);return form()}
+    if(r.status==='rejected'){localStorage.removeItem(TK);return form(true,null,r.reason)}
+    if(r.status==='banned')return banned();
+    if(r.status==='approved')return soon(r);
+    pending();
+  }catch(e){pending()}
+}
+
+function form(rejected,keep,reason){
+  stop();view={n:'form',rejected:rejected,reason:reason};
+  var dl=((cfgData&&cfgData.brands)||[]).map(function(b){return '<option value="'+attr(b)+'">'}).join('');
+  el('<h1>'+t('title')+'</h1><p class="sub">'+t('sub')+'</p>'+
+  (rejected?'<div class="card" style="border-color:var(--no)"><span class="badge no">'+t('rejBadge')+'</span><p class="msg">'+t('rejMsg')+'</p>'+(reason&&L[lang]['r_'+reason]?'<p class="msg"><b>'+t('reasonLbl')+'</b>'+t('r_'+reason)+'</p>':'')+'</div>':'')+
+  '<div class="card"><label>'+t('plate')+'</label><input type="text" id="plate" placeholder="'+attr(t('platePh'))+'" autocapitalize="characters" maxlength="20">'+
+  '<label>'+t('photo')+'</label><div class="hint">'+t('proof')+'</div><input type="file" id="photo" accept="image/*"><img id="prev" class="photo" style="display:none" alt="">'+
+  '<label>'+t('brand')+'</label><input type="text" id="brand" list="brands" placeholder="'+attr(t('brandPh'))+'" maxlength="30"><datalist id="brands">'+dl+'</datalist>'+
+  '<label>'+t('model')+'</label><input type="text" id="model" placeholder="'+attr(t('modelPh'))+'" maxlength="40">'+
+  '<label>'+t('insta')+'</label><input type="text" id="insta" placeholder="@name" autocapitalize="none" maxlength="41">'+
+  '<div style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden" aria-hidden="true"><input type="text" id="hp" tabindex="-1" autocomplete="off"></div>'+
+  '<label class="chk"><input type="checkbox" id="consent"><span>'+consentText().replace(/</g,'&lt;')+'</span></label>'+
+  '<button class="full" id="send">'+t('send')+'</button><div class="msg" id="err"></div></div>');
+  if(keep){
+    ['plate','brand','model','insta'].forEach(function(i){document.getElementById(i).value=keep[i]||''});
+    document.getElementById('consent').checked=keep.consent;
+    if(photoData){var p=document.getElementById('prev');p.src=photoData;p.style.display='block'}
+  }else photoData='';
+  document.getElementById('photo').onchange=function(e){
+    var f=e.target.files[0];if(!f)return;
+    compress(f).then(function(u){photoData=u;var p=document.getElementById('prev');p.src=u;p.style.display='block'})
+    .catch(function(){document.getElementById('err').textContent=t('imgFail')});
+  };
+  document.getElementById('send').onclick=send;
+}
+
+function compress(file){
+  return new Promise(function(res,rej){
+    var img=new Image(),url=URL.createObjectURL(file);
+    img.onload=function(){
+      var m=900,r=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement('canvas');
+      c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);
+      c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+      var q=.7,o=c.toDataURL('image/jpeg',q);
+      while(o.length>450000&&q>.2){q-=.1;o=c.toDataURL('image/jpeg',q)}
+      URL.revokeObjectURL(url);res(o);
+    };
+    img.onerror=rej;img.src=url;
+  });
+}
+
+async function send(){
+  var g=function(i){return document.getElementById(i).value.trim()};
+  var plate=g('plate'),insta=g('insta'),brand=g('brand'),model=g('model'),err=document.getElementById('err');
+  if(!plate||!insta||!brand||!photoData){err.textContent=t('fill');return}
+  if(!document.getElementById('consent').checked){err.textContent=t('needConsent');return}
+  var b=document.getElementById('send');b.disabled=true;err.textContent='';
+  try{
+    var r=await fetch('/api/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plate:plate,insta:insta,brand:brand,model:model,photo:photoData,consent:true,hp:(document.getElementById('hp')||{}).value||'',ft:cfgData&&cfgData.ft})});
+    var j=await r.json().catch(function(){return{}});
+    if(!r.ok){b.disabled=false;if(j.code==='spam')await loadCfg();err.textContent=L[lang]['err_'+j.code]||j.error||t('err_server');return}
+    localStorage.setItem(TK,j.token);check();
+  }catch(e){b.disabled=false;err.textContent=t('err_net')}
+}
+
+function banned(){
+  stop();view={n:'banned'};
+  el('<div class="center"><h1>'+t('banTitle')+'</h1><p class="sub">'+t('banText')+'</p><span class="badge no">'+t('banTitle')+'</span></div>');
+}
+
+function pending(){
+  stop();view={n:'pending'};
+  el('<div class="center"><h1>'+t('pendTitle')+'</h1><p class="sub">'+t('pendText')+'</p><span class="badge">'+t('pendBadge')+'</span></div>');
+  poll=setInterval(check,15000);
+}
+
+function soon(r){
+  stop();view={n:'soon',r:r};
+  el('<div class="center"><p class="soon">'+t('soon')+'</p><div class="field"></div><div class="timer" id="tm"></div><div id="lk"></div></div>');
+  function box(n,l){return '<div><b>'+n+'</b><span>'+l+'</span></div>'}
+  var tt=r.releaseAt?new Date(r.releaseAt).getTime():NaN,linkShown=false;
+  function show(){
+    var tm=document.getElementById('tm');if(!tm)return;
+    if(isNaN(tt)){tm.innerHTML=box('--',t('d'))+box('--',t('h'))+box('--',t('m'))+box('--',t('s'));return}
+    var d=Math.max(0,tt-Date.now()),s=Math.floor(d/1000);
+    tm.innerHTML=box(pad(Math.floor(s/86400)),t('d'))+box(pad(Math.floor(s%86400/3600)),t('h'))+box(pad(Math.floor(s%3600/60)),t('m'))+box(pad(s%60),t('s'));
+    if(d===0&&!linkShown){linkShown=true;clearInterval(tick);fetchLink()}
+  }
+  async function fetchLink(){
+    try{
+      var j=await (await fetch('/api/status?token='+encodeURIComponent(localStorage.getItem(TK)))).json();
+      if(j.status!=='approved'){return check()}
+      if(j.link){view.r=j;var a=document.createElement('a');a.className='go';a.textContent=t('open');a.href=j.link;a.target='_blank';a.rel='noopener';a.oncontextmenu=function(){try{fetch('/api/linkevent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:localStorage.getItem(TK)}),keepalive:true})}catch(e){}};var lk=document.getElementById('lk');lk.innerHTML='';lk.appendChild(a)}
+    }catch(e){}
+  }
+  show();tick=setInterval(show,1000);
+  if(r.link){linkShown=true;clearInterval(tick);fetchLink()}
+  poll=setInterval(async function(){
+    try{var j=await (await fetch('/api/status?token='+encodeURIComponent(localStorage.getItem(TK)))).json();if(j.status!=='approved')check()}catch(e){}
+  },30000);
+}
+langBar();
+loadCfg().then(check);
+</script></body></html>

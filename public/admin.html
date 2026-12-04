@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Admin</title><meta name="theme-color" content="#080c0a"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="manifest" href="/admin.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/style.css"></head>
+<body><div class="wrap" id="app"></div>
+<script src="/bg.js"></script><script>if("serviceWorker"in navigator)addEventListener("load",function(){navigator.serviceWorker.register("/sw.js").catch(function(){})})</script>
+<script>
+var app=document.getElementById('app');
+var rows=[],cfg={},me=null,tab='home',reqFilter='pending',q='',gBrand='',timer=null;
+function esc(s){var d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML}
+async function api(url,body){
+  var o=body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)};
+  var r=await fetch(url,o),j=await r.json().catch(function(){return{}});
+  if(r.status===401&&url!=='/api/admin/login'){login();throw new Error('auth')}
+  if(r.status===403&&j.code==='mustset'){setPw(true);throw new Error('auth')}
+  if(!r.ok)throw new Error(j.error||'Fehler');return j;
+}
+function fmt(t){return t?new Date(t).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'–'}
+function nm(n,st,c){
+  if(st==='galaxy')return '<b class="nm-galaxy">'+esc(n)+'</b>';
+  if(st==='color'&&/^#[0-9a-f]{6}$/i.test(c||''))return '<b style="color:'+c+'">'+esc(n)+'</b>';
+  return '<b>'+esc(n)+'</b>';
+}
+function av(src,label,on){
+  return '<div class="av">'+(src?'<img loading="lazy" src="'+src+'" alt="">':'<i>'+esc((label||'?').charAt(0).toUpperCase())+'</i>')+'<span class="dot'+(on?' on':'')+'"></span></div>';
+}
+function login(){
+  clearInterval(timer);
+  app.innerHTML='<h1>Admin-Login</h1><div class="card"><label>Benutzername</label><input type="text" id="un" autocapitalize="none" autocomplete="username"><label>Passwort</label><input type="password" id="pw" autocomplete="current-password"><button class="full" id="go">Anmelden</button><div class="msg" id="e"></div><div class="msg">Neu dabei? Melde dich mit deinem Benutzernamen und dem Haupt-Passwort an. Danach legst du dein eigenes Passwort fest.</div></div>';
+  var go=async function(){try{var j=await api('/api/admin/login',{username:document.getElementById('un').value,password:document.getElementById('pw').value});j.mustSet?setPw(true):boot()}catch(e){document.getElementById('e').textContent=e.message}};
+  document.getElementById('go').onclick=go;document.getElementById('pw').onkeydown=function(e){if(e.key==='Enter')go()};
+}
+function setPw(first){
+  clearInterval(timer);
+  app.innerHTML='<h1>Eigenes Passwort</h1><div class="card"><div class="msg" style="margin-top:0">Lege jetzt dein persönliches Passwort fest (mindestens 8 Zeichen). Das Haupt-Passwort geht dafür nicht.</div><label>Neues Passwort</label><input type="password" id="p1" autocomplete="new-password"><label>Wiederholen</label><input type="password" id="p2" autocomplete="new-password"><button class="full" id="go">Speichern</button><div class="msg" id="e"></div></div>';
+  document.getElementById('go').onclick=async function(){
+    var a=document.getElementById('p1').value,b=document.getElementById('p2').value,e=document.getElementById('e');
+    if(a!==b){e.textContent='Die Passwörter sind nicht gleich.';return}
+    try{await api('/api/admin/setpassword',{password:a});boot()}catch(x){if(x.message!=='auth')e.textContent=x.message}
+  };
+}
+async function boot(){
+  var j=await fetch('/api/admin/me').then(function(r){return r.json()});
+  if(!j.admin)return login();
+  if(j.mustSet)return setPw(true);
+  me=j.me;rows=await api('/api/admin/submissions');cfg=await api('/api/admin/settings');shell();
+}
+async function reload(){rows=await api('/api/admin/submissions');shell()}
+function approved(){return rows.filter(function(r){return r.status==='approved'})}
+function car(r){return esc(r.brand)+(r.model?' '+esc(r.model):'')}
+function match(r,t){t=t.toLowerCase();return !t||[r.plate,r.insta,r.brand,r.model].join(' ').toLowerCase().indexOf(t)>-1}
+function photo(r){return '/api/admin/photo/'+r.id}
+var TITLES={req:'Anfragen',mem:'Mitglieder',on:'Online',log:'Link-Log',act:'Protokoll',gal:'Galerie',set:'Einstellungen',prof:'Profil',game:'Uno',bj:'Blackjack'};
+function shell(){
+  clearInterval(timer);gkey='';window.scrollTo(0,0);
+  var home=tab==='home';
+  app.innerHTML='<div class="top">'+(home?'<h1>Admin</h1>':'<button class="ghost small" id="bk">‹ Start</button>')+'<div class="top" style="gap:10px">'+nm(me.name,me.style,me.color)+(home?'<button class="ghost small" id="out">Abmelden</button>':'')+'</div></div>'+(home?'':'<h1 style="margin:14px 0 4px">'+TITLES[tab]+'</h1>')+'<div id="body"></div>';
+  if(home){document.getElementById('out').onclick=async function(){await api('/api/admin/logout',{});login()};tHome();return}
+  document.getElementById('bk').onclick=function(){tab='home';q='';shell()};
+  ({req:tReq,mem:tMem,on:tOnline,log:tLog,act:tAct,gal:tGal,set:tSet,prof:tProf,game:tGame,bj:tBj})[tab]();
+}
+function tHome(){
+  var open=rows.filter(function(r){return r.status==='pending'}).length;
+  var T=[['req',String(open),'Anfragen',open?'n':''],['mem',String(approved().length),'Mitglieder',''],['on','…','Online','g'],['log','…','Link-Log',''],['game','♠','Uno','a'],['bj','21','Blackjack','a'],['gal','▦','Galerie',''],['act','▤','Protokoll',''],['set','⚙','Einstellungen',''],['prof','@','Profil','']];
+  document.getElementById('body').innerHTML='<div class="tiles">'+T.map(function(t){return '<button class="tile'+(t[3]==='w'?' w':'')+'" data-t="'+t[0]+'"><b class="'+(t[3]==='w'?'':t[3])+'" id="tn-'+t[0]+'">'+t[1]+'</b><span>'+t[2]+'</span></button>'}).join('')+'</div><div class="sec">ZULETZT</div><div id="rec"><p class="sub">Lade …</p></div>';
+  document.querySelectorAll('.tile').forEach(function(b){b.onclick=function(){tab=b.dataset.t;q='';shell()}});
+  var put=function(id,v){var e=document.getElementById(id);if(e)e.textContent=v};
+  api('/api/admin/presence').then(function(j){var on=j.members.filter(function(x){return x.online}).length+j.admins.filter(function(x){return x.online}).length;put('tn-on',String(on))}).catch(function(){});
+  api('/api/admin/linklog').then(function(j){put('tn-log',j.released?j.rows.filter(function(x){return x.firstSeen}).length+'/'+j.rows.length:'–')}).catch(function(){});
+  api('/api/admin/audit').then(function(l){
+    var e=document.getElementById('rec');if(!e)return;
+    l=l.filter(function(x){return x.action!=='login'}).slice(0,3);
+    e.innerHTML=l.length?l.map(function(x){return '<div class="card" style="padding:12px"><b>'+esc(x.admin||'System')+'</b> '+esc(ACT[x.action]||x.action)+(x.target?' · '+esc(x.target):'')+'<div class="msg" style="margin-top:2px">'+fmt(x.at)+'</div></div>'}).join(''):'<p class="sub">Noch nichts passiert.</p>';
+  }).catch(function(){});
+}
+function editDlg(r){
+  var o=document.createElement('div');o.className='ov';
+  o.innerHTML='<div class="card"><b>Eintrag bearbeiten</b><label>Kennzeichen</label><input type="text" id="e1"><label>Instagram</label><input type="text" id="e2" autocapitalize="none"><label>Marke</label><input type="text" id="e3"><label>Modell (optional)</label><input type="text" id="e4"><div class="row"><button class="ghost" id="ec">Abbrechen</button><button id="es">Speichern</button></div><div class="msg warn" id="em"></div></div>';
+  document.body.appendChild(o);
+  document.getElementById('e1').value=r.plate;document.getElementById('e2').value=r.insta;document.getElementById('e3').value=r.brand;document.getElementById('e4').value=r.model||'';
+  document.getElementById('ec').onclick=function(){o.remove()};
+  document.getElementById('es').onclick=async function(){
+    try{await api('/api/admin/submissions/'+r.id+'/update',{plate:document.getElementById('e1').value,insta:document.getElementById('e2').value,brand:document.getElementById('e3').value,model:document.getElementById('e4').value});o.remove();await reload()}
+    catch(e){if(e.message!=='auth')document.getElementById('em').textContent=e.message}
+  };
+}
+
+/* ---- Anfragen ---- */
+var REASON_LBL={'':'Ohne Grund',plate:'Kennzeichen nicht lesbar',proof:'Beweis-Zettel fehlt',photo:'Foto passt nicht',insta:'Instagram-Name stimmt nicht'};
+var reason='',sel={};
+function tReq(){
+  var b=document.getElementById('body');
+  b.innerHTML='<div class="bar"><select id="f"><option value="pending">Offen</option><option value="approved">Freigegeben</option><option value="rejected">Abgelehnt</option><option value="banned">Gesperrt</option><option value="all">Alle</option></select></div>'+
+  '<div class="card"><label style="margin-top:0">Ablehnungsgrund (wird der Person angezeigt)</label><div class="bar" style="margin:0"><select id="rs">'+
+  Object.keys(REASON_LBL).map(function(k){return '<option value="'+k+'">'+REASON_LBL[k]+'</option>'}).join('')+'</select></div>'+
+  '<div class="row"><button class="ok small" id="bap">Auswahl freigeben</button><button class="no small" id="brj">Auswahl ablehnen</button></div>'+
+  '<div class="row"><button class="ghost small" id="sall">Alle markieren</button><button class="ghost small" id="snone">Keine</button></div><div class="msg" id="bc"></div></div><div id="list"></div>';
+  var f=document.getElementById('f');f.value=reqFilter;f.onchange=function(){reqFilter=f.value;sel={};reqList()};
+  var rs=document.getElementById('rs');rs.value=reason;rs.onchange=function(){reason=rs.value};
+  document.getElementById('bap').onclick=function(){bulk('approved')};
+  document.getElementById('brj').onclick=function(){bulk('rejected')};
+  document.getElementById('sall').onclick=function(){visible().forEach(function(r){sel[r.id]=true});reqList()};
+  document.getElementById('snone').onclick=function(){sel={};reqList()};
+  reqList();
+}
+function visible(){return rows.filter(function(r){return reqFilter==='all'||r.status===reqFilter})}
+function selIds(){return Object.keys(sel).filter(function(k){return sel[k]}).map(Number)}
+function cnt(){var c=document.getElementById('bc');if(c)c.textContent=selIds().length+' ausgewählt'}
+async function bulk(status){
+  var ids=selIds();if(!ids.length){alert('Bitte erst Einträge markieren.');return}
+  if(!confirm(ids.length+' Einträge '+(status==='approved'?'freigeben':'ablehnen')+'?'))return;
+  try{await api('/api/admin/bulk',{ids:ids,status:status,reason:reason});sel={};rows=await api('/api/admin/submissions');shell()}catch(e){if(e.message!=='auth')alert(e.message)}
+}
+function reqList(){
+  var el=document.getElementById('list');
+  var list=visible();cnt();
+  if(!list.length){el.innerHTML='<p class="sub">Keine Einträge.</p>';return}
+  el.innerHTML=list.map(function(s){
+    var st=s.status==='approved'?'<span class="badge ok">Freigegeben</span>':s.status==='rejected'?'<span class="badge no">Abgelehnt'+(s.reason?': '+esc(REASON_LBL[s.reason]||''):'')+'</span>':s.status==='banned'?'<span class="badge no">Gesperrt</span>':'<span class="badge">Offen</span>';
+    var btn=s.status==='banned'?'<button class="ok" data-a="approved" data-id="'+s.id+'">Sperre aufheben &amp; freigeben</button>':s.status==='approved'
+      ?'<button class="no" data-a="rejected" data-id="'+s.id+'">Freigabe widerrufen</button>'
+      :'<button class="ok" data-a="approved" data-id="'+s.id+'">Freigeben</button><button class="no" data-a="rejected" data-id="'+s.id+'">Ablehnen</button>';
+    return '<div class="card"><div class="top"><label class="sel"><input type="checkbox" data-sel="'+s.id+'"'+(sel[s.id]?' checked':'')+'><span class="plate">'+esc(s.plate)+'</span></label>'+st+'</div>'+
+    '<div class="msg"><b>'+car(s)+'</b> · <a href="https://instagram.com/'+encodeURIComponent(s.insta)+'" target="_blank" rel="noopener">@'+esc(s.insta)+'</a><br>'+new Date(s.created_at).toLocaleString('de-DE')+'</div>'+
+    '<a href="'+photo(s)+'" target="_blank"><img class="photo" loading="lazy" src="'+photo(s)+'" alt="Auto"></a>'+
+    '<div class="row">'+btn+'</div><div class="row"><button class="ghost small" data-a="edit" data-id="'+s.id+'">Bearbeiten</button><button class="ghost small" data-a="delete" data-id="'+s.id+'">Löschen</button></div></div>';
+  }).join('');
+  el.querySelectorAll('button').forEach(function(b){b.onclick=function(){act(b)}});
+  el.querySelectorAll('input[data-sel]').forEach(function(c){c.onchange=function(){sel[c.dataset.sel]=c.checked;cnt()}});
+}
+async function act(b){
+  var id=Number(b.dataset.id),a=b.dataset.a,r=rows.filter(function(x){return x.id===id})[0];
+  try{
+    if(a==='delete'){if(!confirm('Eintrag endgültig löschen?'))return;await api('/api/admin/submissions/'+id+'/status',{status:'delete'})}
+    else if(a==='edit'){editDlg(r);return}
+    else{
+      if(b.textContent.indexOf('widerrufen')>-1&&!confirm('Freigabe wirklich widerrufen?'))return;
+      await api('/api/admin/submissions/'+id+'/status',{status:a,reason:reason});
+    }
+    b.disabled=true;rows=await api('/api/admin/submissions');shell();
+  }catch(e){if(e.message!=='auth')alert(e.message)}
+}
+
+/* ---- Mitglieder ---- */
+function tMem(){
+  var b=document.getElementById('body');
+  b.innerHTML='<div class="bar"><input type="text" id="q" placeholder="Suchen: Kennzeichen, Insta, Marke …" value="'+esc(q)+'"><button class="small" id="csv">CSV</button></div><div class="msg" id="cnt"></div><div id="pl"></div>';
+  document.getElementById('csv').onclick=function(){location.href='/api/admin/export.csv'};
+  var i=document.getElementById('q');i.oninput=function(){q=i.value;memRender()};memRender();
+}
+function memRender(){
+  var l=approved().filter(function(r){return match(r,q)}).sort(function(a,b){return a.plate.localeCompare(b.plate)});
+  document.getElementById('cnt').textContent=l.length+' verifizierte Fahrzeuge';
+  var el=document.getElementById('pl');
+  el.innerHTML=l.length?l.map(function(r){
+    return '<div class="lrow" style="flex-wrap:wrap"><img loading="lazy" src="'+photo(r)+'" alt=""><div class="mid"><span class="plate" style="color:var(--tx)">'+esc(r.plate)+'</span><br>'+car(r)+' · @'+esc(r.insta)+'</div><div class="row" style="flex-basis:100%"><button class="ghost small" data-a="edit" data-id="'+r.id+'">Bearbeiten</button><button class="no small" data-a="ban" data-id="'+r.id+'">Sperren</button><button class="no small" data-a="del" data-id="'+r.id+'">Entfernen</button></div></div>';
+  }).join(''):'<p class="sub">Keine Treffer.</p>';
+  el.querySelectorAll('button').forEach(function(b){b.onclick=function(){memAct(b)}});
+}
+async function memAct(b){
+  var id=Number(b.dataset.id),a=b.dataset.a,r=rows.filter(function(x){return x.id===id})[0];if(!r)return;
+  try{
+    if(a==='edit'){editDlg(r);return}
+    if(a==='ban'){if(!confirm('@'+r.insta+' ('+r.plate+') sperren? Der Zugang endet sofort und diese Angaben können nicht mehr neu angefragt werden.'))return;await api('/api/admin/submissions/'+id+'/status',{status:'banned'})}
+    if(a==='del'){if(!confirm('@'+r.insta+' ('+r.plate+') entfernen? Der Zugang endet sofort. Die Person kann eine neue Anfrage stellen.'))return;await api('/api/admin/submissions/'+id+'/status',{status:'delete'})}
+    await reload();
+  }catch(e){if(e.message!=='auth')alert(e.message)}
+}
+/* ---- Online ---- */
+function tOnline(){
+  document.getElementById('body').innerHTML='<div class="card"><b>Admins</b><div class="scroll" id="pa"></div></div><div class="card"><b>Verifizierte Mitglieder</b><div class="msg" id="pc"></div><div class="scroll" id="pm"></div><div class="msg">Online = Seite ist gerade geöffnet. Aktualisiert sich alle 20 Sekunden.</div></div>';
+  pres();timer=setInterval(pres,20000);
+}
+async function pres(){
+  var j;try{j=await api('/api/admin/presence')}catch(e){return}
+  if(!document.getElementById('pa'))return;
+  var srt=function(a,b){return (b.online-a.online)||((b.lastSeen||0)-(a.lastSeen||0))};
+  document.getElementById('pa').innerHTML=j.admins.sort(srt).map(function(x){
+    return '<div class="prow'+(x.online?'':' off')+'">'+av(x.hasAvatar?'/api/admin/avatar/'+x.id+'?v='+Math.floor(Date.now()/60000):'',x.name,x.online)+'<div class="mid">'+nm(x.name,x.style,x.color)+(x.role==='owner'?' · Hauptadmin':'')+'<br>'+(x.online?'online':'zuletzt '+fmt(x.lastSeen))+'</div></div>';
+  }).join('');
+  var on=j.members.filter(function(x){return x.online}).length;
+  document.getElementById('pc').textContent=on+' von '+j.members.length+' online';
+  document.getElementById('pm').innerHTML=j.members.length?j.members.sort(srt).map(function(x){
+    return '<div class="prow'+(x.online?'':' off')+'">'+av('/api/admin/photo/'+x.id,x.insta,x.online)+'<div class="mid"><b>@'+esc(x.insta)+'</b><br>'+esc(x.plate)+' · '+esc(x.brand)+'<br>'+(x.online?'online':'zuletzt '+fmt(x.lastSeen))+'</div></div>';
+  }).join(''):'<p class="sub">Noch keine verifizierten Mitglieder.</p>';
+}
+/* ---- Link-Log ---- */
+async function tLog(){
+  var b=document.getElementById('body');b.innerHTML='<p class="sub">Lade …</p>';
+  var j;try{j=await api('/api/admin/linklog')}catch(e){return}
+  var seen=j.rows.filter(function(x){return x.firstSeen}).length,opened=j.rows.filter(function(x){return x.clicks>0}).length;
+  b.innerHTML='<div class="card"><b>Übersicht</b><div class="msg">'+(j.released?seen+' von '+j.rows.length+' haben den Link gesehen · '+opened+' haben ihn geöffnet.':'Der Timer läuft noch. Es wurde noch kein Link ausgeliefert.')+'</div><div class="msg"><b>Gesehen</b> = Der Link wurde auf der Seite der Person angezeigt. <b>Geöffnet</b> = Der Link-Button wurde angeklickt, auch wenn jemand ihn weitergeschickt hat. <b>Kopier-Versuche</b> = langes Drücken oder Rechtsklick auf den Button. Das Kopieren selbst lässt sich nie sicher erkennen. Viele verschiedene IPs bei einer Person können auf Weitergabe hindeuten.</div></div>'+
+  j.rows.map(function(x){
+    var badge=x.clicks>0?'<span class="badge ok">Geöffnet</span>':x.firstSeen?'<span class="badge">Gesehen</span>':'<span class="badge no">Nicht gesehen</span>';
+    return '<div class="card"><div class="top"><span class="plate">@'+esc(x.insta)+'</span>'+badge+'</div><div class="msg">'+car(x)+' · '+esc(x.plate)+'<br>Gesehen: '+fmt(x.firstSeen)+'<br>Geöffnet: '+x.clicks+'× (zuletzt '+fmt(x.lastClick)+')<br>Kopier-Versuche: '+x.copies+'×'+(x.copies?' (zuletzt '+fmt(x.lastCopy)+')':'')+'<br>'+(x.ips>=3?'<span class="warn">Verschiedene IPs: '+x.ips+' – evtl. weitergegeben</span>':'Verschiedene IPs: '+x.ips)+'</div></div>';
+  }).join('');
+}
+/* ---- Protokoll ---- */
+var ACT={approved:'hat freigegeben',rejected:'hat abgelehnt',banned:'hat gesperrt',pending:'hat zurück auf „Offen“ gesetzt',delete:'hat entfernt',edit:'hat bearbeitet',settings:'hat die Einstellungen geändert',admin_new:'hat einen Admin angelegt',admin_reset:'hat ein Admin-Passwort zurückgesetzt',admin_del:'hat einen Admin gelöscht',login:'hat sich angemeldet',login_fail:'Fehlgeschlagener Login',login_lock:'Konto wegen Fehlversuchen kurz gesperrt'};
+var ACTCOL={approved:'ok',rejected:'no',banned:'no',delete:'no',admin_del:'no',login_fail:'no',login_lock:'no'};
+var REAS={plate:'Kennzeichen unleserlich',note:'Zettel fehlt',photo:'Foto passt nicht',insta:'Instagram passt nicht'};
+async function tAct(){
+  var b=document.getElementById('body');b.innerHTML='<p class="sub">Lade …</p>';
+  var l;try{l=await api('/api/admin/audit')}catch(e){return}
+  b.innerHTML='<div class="bar"><input type="text" id="aq" placeholder="Suchen: Admin, @insta, Kennzeichen …"><label class="small" style="display:flex;gap:6px;align-items:center;white-space:nowrap"><input type="checkbox" id="al" style="width:auto"> Logins</label></div><div class="msg">Die letzten 300 Aktionen. Einträge werden nach 180 Tagen gelöscht.</div><div id="ar"></div>';
+  var draw=function(){
+    var t=document.getElementById('aq').value.toLowerCase(),lg=document.getElementById('al').checked;
+    var f=l.filter(function(x){return (lg||x.action!=='login')&&(!t||[x.admin,x.target,x.detail].join(' ').toLowerCase().indexOf(t)>-1)});
+    document.getElementById('ar').innerHTML=f.length?f.map(function(x){
+      var d=x.detail.split(' (Sammelaktion)').map(function(p){return p});var det=x.detail;
+      Object.keys(REAS).forEach(function(k){if(det.indexOf(k)===0)det=REAS[k]+det.slice(k.length)});
+      return '<div class="card" style="padding:12px"><div class="top"><span><b>'+esc(x.admin||'System')+'</b> <span class="'+(ACTCOL[x.action]?'warn':'')+'">'+esc(ACT[x.action]||x.action)+'</span></span><span class="sub" style="margin:0;font-size:12px">'+fmt(x.at)+'</span></div>'+(x.target?'<div class="msg" style="margin-top:6px">'+esc(x.target)+'</div>':'')+(det?'<div class="msg" style="margin-top:2px">'+esc(det)+'</div>':'')+'</div>';
+    }).join(''):'<p class="sub">Keine Einträge.</p>';
+  };
+  document.getElementById('aq').oninput=draw;document.getElementById('al').onchange=draw;draw();
+}
+/* ---- Spiele (Uno) ---- */
+var gs=null,gkey='',GCN={r:'Rot',y:'Gelb',g:'Grün',b:'Blau',k:''},GCC={r:'#ff3355',y:'#ffd23f',g:'#33e07a',b:'#4db3ff'},GSY={S:'⊘',R:'⇄',D2:'+2',W:'W',W4:'+4'};
+function worldSvg(pins){
+  var land=['30,25 70,18 110,20 130,35 105,50 95,70 85,78 70,65 55,55 35,40','125,12 150,10 145,28 130,28','88,85 112,88 125,105 115,135 100,160 92,125 85,100','170,35 195,30 210,40 195,52 175,52','170,58 200,55 220,75 215,105 200,125 185,115 175,90 165,70','210,30 260,22 310,28 325,50 300,70 280,90 255,85 240,65 215,55','290,110 320,108 330,128 305,135 288,125'],g='',i;
+  for(i=0;i<=180;i+=30)g+='<line x1="0" y1="'+i+'" x2="360" y2="'+i+'"/>';
+  for(i=0;i<=360;i+=30)g+='<line x1="'+i+'" y1="0" x2="'+i+'" y2="180"/>';
+  var spots=[[85,45],[195,42],[300,60],[105,110],[210,95],[310,125]];
+  var pn=(pins||[]).map(function(t,k){return '<circle cx="'+spots[k][0]+'" cy="'+spots[k][1]+'" r="'+(t?6:3.5)+'" fill="'+(t?'#7fe9ff':'#ff1744')+'" stroke="#fff" stroke-width="1"/>'}).join('');
+  return '<svg viewBox="0 0 360 180" style="width:100%;height:auto;display:block" aria-hidden="true"><defs><pattern id="wd" width="5" height="5" patternUnits="userSpaceOnUse"><circle cx="2.5" cy="2.5" r="1.3" fill="#7fe9ff"/></pattern></defs><g stroke="#7fe9ff" stroke-opacity=".2" stroke-width=".6">'+g+'</g><g fill="url(#wd)" stroke="#7fe9ff" stroke-opacity=".7" stroke-width=".8">'+land.map(function(p){return '<polygon points="'+p+'"/>'}).join('')+'</g>'+pn+'</svg>';
+}
+function cardH(c,o){
+  o=o||{};
+  return '<button class="uc c-'+c.c+(o.ok?' ok':'')+(o.dim?' dim':'')+(o.top?' top':'')+'"'+(o.cid?' data-g="card" data-cid="'+c.id+'"':' tabindex="-1"')+(o.top?' style="--cc:'+GCC[o.cc]+'"':'')+' aria-label="'+esc(c.c==='k'?'Farbwahl':GCN[c.c]+' '+(GSY[c.v]||c.v))+'"><i class="ov"></i><i class="sh"></i><span class="oval"></span><b>'+(GSY[c.v]||c.v)+'</b></button>';
+}
+function backH(){return '<button class="uc back c-r" tabindex="-1" aria-label="Nachziehstapel"><i class="ov"></i><i class="sh"></i><span class="oval"></span><b></b></button>'}
+function tGame(){
+  document.getElementById('body').innerHTML='<div id="gm"><p class="sub">Lade …</p></div>';
+  var el=document.getElementById('gm');
+  el.onclick=function(e){var t=e.target.closest('[data-g]');if(!t||t.disabled)return;gclick(t)};
+  gpoll();timer=setInterval(gpoll,1500);
+}
+var gbusy=false;
+async function gpoll(){if(gbusy)return;try{gs=await api('/api/admin/game')}catch(e){return}gdraw()}
+async function gact(a,body){
+  gbusy=true;
+  try{gs=await api('/api/admin/game/'+a,body||{});gdraw()}
+  catch(e){if(e.message!=='auth'){var m=document.getElementById('gerr');if(m)m.textContent=e.message}}
+  gbusy=false;
+}
+function gdraw(){
+  var el=document.getElementById('gm');if(!el||!gs)return;
+  var key=JSON.stringify(gs);if(key===gkey)return;gkey=key;
+  el.innerHTML=gs.status==='lobby'?lobbyH():tableH();
+}
+function plAv(p){return av(p.hasAvatar?'/api/admin/avatar/'+p.id+'?v='+Math.floor(Date.now()/60000):'',p.name,p.online)}
+function lobbyH(){
+  var s='';
+  for(var i=0;i<6;i++){var p=gs.players[i];s+=p?'<div class="prow">'+plAv(p)+'<div class="mid">'+nm(p.name,p.style,p.color)+(p.id===gs.host?' · Gastgeber':'')+'</div></div>':'<div class="prow off"><div class="av"><i>+</i></div><div class="mid">Platz '+(i+1)+' ist frei</div></div>'}
+  var n=gs.players.length;
+  return '<div class="card"><b>Uno-Tisch</b><div class="msg" style="margin-top:6px">2 bis 6 Admins. Auch 1 gegen 1 geht. Der Gastgeber startet die Runde.</div><div class="scroll" style="max-height:none">'+s+'</div>'+
+  '<div class="gbtns">'+(gs.seated?'<button class="ghost" data-g="act" data-a="leave">Aufstehen</button>':'<button data-g="act" data-a="join">Platz nehmen</button>')+(gs.isHost&&n>=2?'<button class="ok" data-g="act" data-a="start">Spiel starten</button>':'')+'</div>'+
+  (gs.isHost&&n<2?'<div class="msg">Zum Starten fehlen noch Mitspieler.</div>':'')+(gs.seated&&!gs.isHost?'<div class="msg">Warte, bis der Gastgeber startet.</div>':'')+'<div class="msg warn" id="gerr"></div></div>';
+}
+function tableH(){
+  var me=gs.players.filter(function(p){return p.id===gs.meId})[0],myTurn=gs.turn===gs.meId,end=gs.status==='ended';
+  var opp=gs.players.filter(function(p){return p.id!==gs.meId});
+  var cur=gs.players.filter(function(p){return p.id===gs.turn})[0];
+  var o='<div class="gopp">'+opp.map(function(p){return '<div class="gop'+(p.id===gs.turn?' turn':'')+'">'+plAv(p)+nm(p.name,p.style,p.color)+'<br>'+p.count+' Karte'+(p.count===1?'':'n')+(p.uno||p.count===1?' <span class="u">UNO!</span>':'')+'</div>'}).join('')+'</div>';
+  var pins=gs.players.map(function(p){return p.id===gs.turn});
+  var t='<div class="gtable"><div class="gglow"></div><div class="gmap">'+worldSvg(pins)+'</div><div class="gring"></div><div class="gpile">'+backH()+(gs.top?cardH(gs.top,{top:1,cc:gs.color}):'')+'</div><div class="gcap">HOLO-TISCH · '+(gs.dir>0?'↻':'↺')+' · FARBE '+(GCN[gs.color]||'').toUpperCase()+' · STAPEL '+gs.drawLeft+'</div></div>';
+  var ban=end?'Runde vorbei':myTurn?(gs.drawn?'Gezogene Karte legen oder passen':'Du bist dran · '+(gs.top&&gs.top.c!=='k'?GCN[gs.color]+' oder '+(GSY[gs.top.v]||gs.top.v):GCN[gs.color])+' legen'):(cur?esc(cur.name)+' ist dran':'');
+  var hand=gs.hand.map(function(c){var ok=gcan(c);return cardH(c,{cid:1,ok:ok,dim:!ok})}).join('');
+  var btn='';
+  if(me&&!end)btn='<div class="gbtns"><button class="ghost" data-g="act" data-a="'+(gs.drawn?'pass':'draw')+'"'+(myTurn?'':' disabled')+'>'+(gs.drawn?'Passen':'Karte ziehen')+'</button><button data-g="act" data-a="uno"'+(gs.hand.length<=2?'':' disabled')+'>UNO!</button></div>';
+  var win='';
+  if(end){var w=gs.players.filter(function(p){return p.id===gs.winner})[0];win='<div class="card" style="text-align:center;margin-top:10px"><b style="font-size:18px">'+(w?nm(w.name,w.style,w.color)+' hat gewonnen':'Runde beendet')+'</b>'+(gs.isHost?'<div class="gbtns"><button class="ok" data-g="act" data-a="start">Neue Runde</button><button class="ghost" data-g="act" data-a="reset">Zur Lobby</button></div>':'<div class="msg">Der Gastgeber startet die nächste Runde.</div>')+'</div>'}
+  var ctl='<div class="gbtns">'+(me?'<button class="ghost small" data-g="act" data-a="leave">Aufgeben</button>':'')+(gs.isHost&&!end?'<button class="ghost small" data-g="act" data-a="skip">Spieler überspringen</button>':'')+'</div>';
+  return '<div class="gt">'+o+t+'<div class="gban">'+ban+'</div>'+(me?'<div class="ghand">'+hand+'</div>':'<div class="msg">Du schaust nur zu.</div>')+btn+win+'<div class="msg warn" id="gerr"></div><div class="glog">'+gs.log.map(function(l){return esc(l)}).reverse().join('<br>')+'</div>'+ctl+'</div>';
+}
+function gcan(c){return gs.status==='playing'&&gs.turn===gs.meId&&(!gs.drawn||gs.drawn===c.id)&&(c.c==='k'||c.c===gs.color||(!!gs.top&&c.v===gs.top.v))}
+function gwhy(){
+  var m=document.getElementById('gerr');if(!m)return;
+  m.textContent=gs.status!=='playing'?'Die Runde ist vorbei.':gs.turn!==gs.meId?'Du bist nicht dran.':gs.drawn?'Du darfst nur die gezogene Karte legen oder passen.':'Die Karte passt nicht. Es muss '+GCN[gs.color]+(gs.top&&gs.top.c!=='k'?' oder '+(GSY[gs.top.v]||gs.top.v):'')+' sein.';
+}
+function gclick(t){
+  if(t.dataset.g==='act')return gact(t.dataset.a);
+  var id=Number(t.dataset.cid),c=gs.hand.filter(function(x){return x.id===id})[0];if(!c)return;
+  if(!gcan(c)){gwhy();return}
+  if(c.c!=='k')return gact('play',{card:id});
+  var o=document.createElement('div');o.className='ov';
+  o.innerHTML='<div class="card"><b>Farbe wählen</b><div class="gcols">'+['r','y','g','b'].map(function(k){return '<button class="gcol c-'+k+'" data-k="'+k+'">'+GCN[k]+'</button>'}).join('')+'</div><button class="ghost full" id="gx">Abbrechen</button></div>';
+  document.body.appendChild(o);
+  o.onclick=function(e){var b=e.target.closest('[data-k]');if(b){o.remove();gact('play',{card:id,color:b.dataset.k})}else if(e.target.id==='gx'||e.target===o)o.remove()};
+}
+
+/* ---- Blackjack ---- */
+var bs=null,bkey='',bbusy=false,SUIT={h:'♥',d:'♦',c:'♣',s:'♠'};
+function bjCard(c,small){
+  var z=small?' s':'';
+  if(c.hidden)return '<button class="uc back c-r'+z+'" tabindex="-1" aria-label="Verdeckte Karte"><i class="ov"></i><i class="sh"></i><span class="oval"></span><b></b></button>';
+  return '<button class="uc c-'+c.c+z+'" tabindex="-1" aria-label="'+esc(c.v+' '+SUIT[c.s])+'"><i class="ov"></i><i class="sh"></i><span class="oval"></span><b>'+esc(c.v)+'</b><u class="st">'+SUIT[c.s]+'</u></button>';
+}
+function tBj(){
+  document.getElementById('body').innerHTML='<div id="bm"><p class="sub">Lade …</p></div>';
+  document.getElementById('bm').onclick=function(e){var t=e.target.closest('[data-b]');if(!t||t.disabled)return;bact(t.dataset.b,t.dataset.amt?{amount:Number(t.dataset.amt)}:{})};
+  bpoll();timer=setInterval(bpoll,1500);
+}
+async function bpoll(){if(bbusy)return;try{bs=await api('/api/admin/bj')}catch(e){return}bdraw()}
+async function bact(a,body){
+  bbusy=true;
+  try{bs=await api('/api/admin/bj/'+a,body||{});bdraw()}
+  catch(e){if(e.message!=='auth'){var m=document.getElementById('berr');if(m)m.textContent=e.message}}
+  bbusy=false;
+}
+function bdraw(){
+  var el=document.getElementById('bm');if(!el||!bs)return;
+  var key=JSON.stringify(bs);if(key===bkey)return;bkey=key;
+  el.innerHTML=bs.status==='lobby'?bLobby():bTable();
+}
+function bLobby(){
+  var s='';
+  for(var i=0;i<6;i++){var p=bs.players[i];s+=p?'<div class="prow">'+plAv(p)+'<div class="mid">'+nm(p.name,p.style,p.color)+(p.id===bs.host?' · Gastgeber':'')+'</div></div>':'<div class="prow off"><div class="av"><i>+</i></div><div class="mid">Platz '+(i+1)+' ist frei</div></div>'}
+  return '<div class="card"><b>Blackjack-Tisch</b><div class="msg" style="margin-top:6px">1 bis 6 Admins spielen gemeinsam gegen die Bank. Jeder startet mit 1000 Chips. Blackjack zahlt 3 zu 2, die Bank hält ab 17.</div><div class="scroll" style="max-height:none">'+s+'</div><div class="gbtns">'+(bs.seated?'<button class="ghost" data-b="leave">Aufstehen</button>':'<button data-b="join">Platz nehmen</button>')+(bs.isHost&&bs.players.length?'<button class="ok" data-b="start">Spiel starten</button>':'')+'</div>'+(bs.seated&&!bs.isHost?'<div class="msg">Warte, bis der Gastgeber startet.</div>':'')+'<div class="msg warn" id="berr"></div></div>';
+}
+function bBadge(p){
+  if(bs.status==='result'&&p.bet>0){
+    var d=Math.abs(p.delta);
+    return ({win:'<span class="gn">Gewonnen +'+d+'</span>',bj:'<span class="gn">Blackjack +'+d+'</span>',push:'<span>Unentschieden</span>',lose:'<span class="ls">Verloren −'+d+'</span>',bust:'<span class="ls">Bust −'+d+'</span>'})[p.res]||'';
+  }
+  if(bs.status==='bet')return p.bet>0?'Einsatz '+p.bet:'setzt noch …';
+  if(p.state==='bj')return '<span class="gn">Blackjack</span>';
+  if(p.state==='bust')return '<span class="ls">Bust</span>';
+  if(p.state==='stand')return 'Hält';
+  if(p.state==='play')return p.id===bs.turn?'Am Zug':'Wartet';
+  return 'Sitzt aus';
+}
+function bTable(){
+  var me=bs.players.filter(function(p){return p.id===bs.meId})[0],myTurn=bs.turn===bs.meId,st=bs.status;
+  var t='<div class="gtable"><div class="gglow"></div><div class="gmap">'+worldSvg(bs.players.map(function(p){return p.id===bs.turn}))+'</div><div class="gring"></div><div class="gpile bjd">'+bs.dealer.map(function(c){return bjCard(c)}).join('')+'</div><div class="gcap">BANK'+(bs.dealerTotal!=null?' · SUMME '+bs.dealerTotal:'')+' · RUNDE '+bs.round+'</div></div>';
+  var pl=bs.players.map(function(p){
+    return '<div class="bjp'+(p.id===bs.turn?' turn':'')+'"><div class="hd"><div class="top" style="gap:10px;justify-content:flex-start">'+plAv(p)+'<span>'+nm(p.name,p.style,p.color)+(p.id===bs.meId?' (du)':'')+'</span></div><span>'+p.chips+' Chips</span></div>'+
+    '<div class="cs">'+p.hand.map(function(c){return bjCard(c,1)}).join('')+'</div><div class="ft"><span>'+(p.hand.length?'Summe '+p.total:'')+(p.bet>0&&st!=='bet'?' · Einsatz '+p.bet:'')+'</span><span>'+bBadge(p)+'</span></div></div>';
+  }).join('');
+  var ctl='';
+  if(me&&st==='bet'){
+    ctl='<div class="card"><b>Einsatz wählen</b><div class="chips">'+bs.chips.map(function(c){return '<button class="'+(me.bet===c?'ok':'ghost')+'" data-b="bet" data-amt="'+c+'"'+(c>me.chips?' disabled':'')+'>'+c+'</button>'}).join('')+'</div>'+
+    '<div class="gbtns">'+(me.bet?'<button class="ghost small" data-b="clear">Einsatz zurücknehmen</button>':'')+(bs.isHost&&bs.players.some(function(p){return p.bet>0})?'<button class="ok" data-b="deal">Karten geben</button>':'')+'</div><div class="msg">Sobald alle gesetzt haben, geht es los. Der Gastgeber kann auch früher geben.</div></div>';
+  }else if(me&&st==='play'){
+    ctl='<div class="gbtns"><button data-b="hit"'+(myTurn?'':' disabled')+'>Karte</button><button class="ghost" data-b="stand"'+(myTurn?'':' disabled')+'>Halten</button><button class="ghost" data-b="double"'+(myTurn&&bs.canDouble?'':' disabled')+'>Verdoppeln</button></div>';
+  }else if(st==='result'){
+    ctl=bs.isHost?'<div class="gbtns"><button class="ok" data-b="next">Nächste Runde</button></div>':'<div class="msg">Der Gastgeber startet die nächste Runde.</div>';
+  }
+  var foot='<div class="gbtns">'+(me?'<button class="ghost small" data-b="leave">Aufstehen</button>':'<button class="small" data-b="join">Platz nehmen</button>')+(bs.isHost&&st==='play'?'<button class="ghost small" data-b="skip">Spieler überspringen</button>':'')+(bs.isHost?'<button class="ghost small" data-b="reset">Neu beginnen</button>':'')+'</div>';
+  return '<div class="gt">'+t+pl+ctl+'<div class="msg warn" id="berr"></div><div class="glog">'+bs.log.map(function(l){return esc(l)}).reverse().join('<br>')+'</div>'+foot+'</div>';
+}
+
+/* ---- Profil & Konten ---- */
+var pAv;
+function resizeImg(file,cb){
+  var img=new Image(),u=URL.createObjectURL(file);
+  img.onload=function(){var c=document.createElement('canvas');c.width=c.height=128;var s=Math.min(img.width,img.height);c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,128,128);URL.revokeObjectURL(u);cb(c.toDataURL('image/jpeg',.82))};
+  img.onerror=function(){alert('Das Bild konnte nicht gelesen werden.')};img.src=u;
+}
+function tProf(){
+  pAv=undefined;
+  document.getElementById('body').innerHTML='<div class="card"><b>Mein Profil</b><div class="prow" style="margin-top:10px" id="pv"></div><label>Anzeigename</label><input type="text" id="pn" maxlength="24"><label>Stil des Namens</label><select id="ps"><option value="plain">Normal</option><option value="color">Farbe</option><option value="galaxy">Galaxy (schimmernd)</option></select><div id="pcw"><label>Farbe</label><input type="color" id="pc"></div><label>Profilbild</label><input type="file" id="pf" accept="image/*"><div class="row"><button class="ghost small" id="prm">Bild entfernen</button></div><button class="full" id="psv">Speichern</button><div class="msg" id="pm"></div></div>'+
+  '<div class="card"><b>Passwort ändern</b><label>Altes Passwort</label><input type="password" id="o1" autocomplete="current-password"><label>Neues Passwort</label><input type="password" id="o2" autocomplete="new-password"><button class="full" id="opw">Passwort ändern</button><div class="msg" id="om"></div></div><div id="acc"></div>';
+  var $=function(i){return document.getElementById(i)};
+  $('pn').value=me.name;$('ps').value=me.style;$('pc').value=/^#[0-9a-f]{6}$/i.test(me.color)?me.color:'#ff1744';
+  var prev=function(){
+    $('pcw').style.display=$('ps').value==='color'?'block':'none';
+    var src=pAv===null?'':pAv?pAv:(me.hasAvatar?'/api/admin/avatar/'+me.id+'?v='+Date.now():'');
+    $('pv').innerHTML=av(src,$('pn').value||me.username,true)+'<div class="mid">'+nm($('pn').value||me.username,$('ps').value,$('pc').value)+'<br>@'+esc(me.username)+'</div>';
+  };
+  ['pn','ps','pc'].forEach(function(i){$(i).oninput=prev;$(i).onchange=prev});
+  $('pf').onchange=function(){var f=$('pf').files[0];if(f)resizeImg(f,function(d){pAv=d;prev()})};
+  $('prm').onclick=function(){pAv=null;$('pf').value='';prev()};
+  $('psv').onclick=async function(){
+    try{await api('/api/admin/profile',{name:$('pn').value,style:$('ps').value,color:$('pc').value,avatar:pAv});
+      var j=await fetch('/api/admin/me').then(function(r){return r.json()});me=j.me;pAv=undefined;$('pm').textContent='Gespeichert.';prev()}catch(e){if(e.message!=='auth')$('pm').textContent=e.message}
+  };
+  $('opw').onclick=async function(){
+    try{await api('/api/admin/setpassword',{old:$('o1').value,password:$('o2').value});$('om').textContent='Passwort geändert.';$('o1').value=$('o2').value=''}catch(e){if(e.message!=='auth')$('om').textContent=e.message}
+  };
+  prev();if(me.role==='owner')accounts();
+}
+async function accounts(){
+  var l=await api('/api/admin/accounts'),el=document.getElementById('acc');if(!el)return;
+  el.innerHTML='<div class="card"><b>Admin-Konten</b>'+l.map(function(x){
+    return '<div class="prow"><div class="mid"><b>'+esc(x.name)+'</b> (@'+esc(x.username)+')'+(x.role==='owner'?' · Hauptadmin':'')+'<br>'+(x.hasPw?'Passwort gesetzt':'<span class="warn">wartet auf erste Anmeldung</span>')+'</div>'+(x.role==='owner'?'':'<button class="ghost small" data-r="'+x.id+'">Passwort zurücksetzen</button><button class="no small" data-d="'+x.id+'">Löschen</button>')+'</div>';
+  }).join('')+'<label>Neuen Admin anlegen (Benutzername)</label><input type="text" id="nu" autocapitalize="none" placeholder="z. B. max"><button class="full" id="nadd">Anlegen</button><div class="msg" id="nm2"></div><div class="msg">Der neue Admin meldet sich mit diesem Benutzernamen und dem Haupt-Passwort an und legt dann sein eigenes Passwort fest.</div></div>';
+  var run=async function(u,msg){if(msg&&!confirm(msg))return;try{await api(u,{});accounts()}catch(e){if(e.message!=='auth')alert(e.message)}};
+  el.querySelectorAll('[data-r]').forEach(function(b){b.onclick=function(){run('/api/admin/accounts/'+b.dataset.r+'/reset','Passwort zurücksetzen? Die Person muss sich mit dem Haupt-Passwort neu anmelden.')}});
+  el.querySelectorAll('[data-d]').forEach(function(b){b.onclick=function(){run('/api/admin/accounts/'+b.dataset.d+'/delete','Dieses Admin-Konto löschen?')}});
+  document.getElementById('nadd').onclick=async function(){try{await api('/api/admin/accounts',{username:document.getElementById('nu').value});accounts()}catch(e){if(e.message!=='auth')document.getElementById('nm2').textContent=e.message}};
+}
+
+/* ---- Galerie ---- */
+function tGal(){
+  var cnt={};approved().forEach(function(r){cnt[r.brand]=(cnt[r.brand]||0)+1});
+  var brands=Object.keys(cnt).sort();
+  var b=document.getElementById('body');
+  b.innerHTML='<div class="bar"><input type="text" id="gq" list="gb" placeholder="Marke eingeben, z. B. BMW" value="'+esc(gBrand)+'"><datalist id="gb">'+brands.map(function(x){return '<option value="'+esc(x)+'">'}).join('')+'</datalist></div>'+
+  '<div class="chips" id="chips"></div><div class="msg" id="gc"></div><div class="grid" id="gg"></div>';
+  document.getElementById('chips').innerHTML=['Alle'].concat(brands).map(function(x){
+    var on=(x==='Alle'&&!gBrand)||x.toLowerCase()===gBrand.toLowerCase();
+    return '<button class="chip'+(on?' on':'')+'" data-b="'+esc(x)+'">'+esc(x)+(x==='Alle'?'':' ('+cnt[x]+')')+'</button>';
+  }).join('');
+  document.querySelectorAll('.chip').forEach(function(c){c.onclick=function(){gBrand=c.dataset.b==='Alle'?'':c.dataset.b;tGal()}});
+  var i=document.getElementById('gq');i.oninput=function(){gBrand=i.value;galRender()};
+  galRender();
+}
+function galRender(){
+  var t=gBrand.trim().toLowerCase();
+  var l=approved().filter(function(r){return !t||r.brand.toLowerCase().indexOf(t)>-1||(r.brand+' '+r.model).toLowerCase().indexOf(t)>-1});
+  document.getElementById('gc').textContent=l.length+' Fahrzeuge'+(gBrand?' für „'+gBrand+'“':'');
+  document.getElementById('gg').innerHTML=l.map(function(r){
+    return '<div class="gcard"><a href="'+photo(r)+'" target="_blank"><img loading="lazy" src="'+photo(r)+'" alt=""></a><div><b>'+car(r)+'</b>'+esc(r.plate)+'<br>@'+esc(r.insta)+'</div></div>';
+  }).join('');
+}
+
+/* ---- Einstellungen ---- */
+function tSet(){
+  var local='';
+  if(cfg.releaseAt){var d=new Date(cfg.releaseAt);if(!isNaN(d)){d.setMinutes(d.getMinutes()-d.getTimezoneOffset());local=d.toISOString().slice(0,16)}}
+  document.getElementById('body').innerHTML='<div class="card"><b>Link &amp; Timer</b><label>Link, der freigeschaltet wird</label><input type="url" id="lnk" placeholder="https://…">'+
+  '<label>Timer endet am</label><input type="datetime-local" id="rel"><button class="full" id="save">Speichern</button><div class="msg" id="sm"></div>'+
+  '<div class="msg">Freigegebene Nutzer sehen „SOON“ und den Timer. Nach Ablauf erscheint der Link-Button. Der Link wird erst dann vom Server ausgeliefert.</div></div>'+
+  '<div class="card"><b>Datenschutz</b><div class="msg">Abgelehnte Anfragen werden nach '+cfg.rejectedDays+' Tagen, unbearbeitete nach '+cfg.pendingDays+' Tagen automatisch gelöscht. Freigegebene bleiben, bis du sie löschst. Pro Kennzeichen und Instagram-Name ist nur eine offene oder freigegebene Anfrage möglich.</div></div>';
+  document.getElementById('lnk').value=cfg.link||'';document.getElementById('rel').value=local;
+  document.getElementById('save').onclick=async function(){
+    var v=document.getElementById('rel').value,m=document.getElementById('sm');
+    try{await api('/api/admin/settings',{link:document.getElementById('lnk').value,releaseAt:v?new Date(v).toISOString():''});m.textContent='Gespeichert.'}catch(e){m.textContent=e.message}
+  };
+}
+boot();
+</script></body></html>
