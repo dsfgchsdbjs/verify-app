@@ -81,7 +81,7 @@ async function initDb() {
   ], 'write');
   const info = await db.execute('PRAGMA table_info(submissions)');
   const have = new Set(info.rows.map((x) => String(x.name)));
-  const add = [['brand', "TEXT NOT NULL DEFAULT ''"], ['model', "TEXT NOT NULL DEFAULT ''"], ['plate_key', "TEXT NOT NULL DEFAULT ''"], ['insta_key', "TEXT NOT NULL DEFAULT ''"], ['consent_at', 'INTEGER'], ['decided_at', 'INTEGER'], ['reject_reason', "TEXT NOT NULL DEFAULT ''"], ['last_seen', 'INTEGER']];
+  const add = [['premium', 'INTEGER NOT NULL DEFAULT 0'], ['brand', "TEXT NOT NULL DEFAULT ''"], ['model', "TEXT NOT NULL DEFAULT ''"], ['plate_key', "TEXT NOT NULL DEFAULT ''"], ['insta_key', "TEXT NOT NULL DEFAULT ''"], ['consent_at', 'INTEGER'], ['decided_at', 'INTEGER'], ['reject_reason', "TEXT NOT NULL DEFAULT ''"], ['last_seen', 'INTEGER']];
   for (const [c, d] of add) if (!have.has(c)) await db.execute('ALTER TABLE submissions ADD COLUMN ' + c + ' ' + d);
   await db.execute("UPDATE submissions SET plate_key=upper(replace(replace(replace(plate,' ',''),'-',''),'.','')) WHERE plate_key=''");
   await db.execute("UPDATE submissions SET insta_key=lower(insta) WHERE insta_key=''");
@@ -291,7 +291,7 @@ app.post('/api/submit', limit('submit', 5, 60 * 60 * 1000), ah(async (req, res) 
 }));
 
 app.get('/api/status', limit('status', 120, 60 * 1000), ah(async (req, res) => {
-  const r = await db.execute({ sql: 'SELECT id, status, reject_reason FROM submissions WHERE token=?', args: [String(req.query.token || '')] });
+  const r = await db.execute({ sql: 'SELECT id, status, reject_reason, premium FROM submissions WHERE token=?', args: [String(req.query.token || '')] });
   if (!r.rows.length) return res.json({ status: 'unknown' });
   const status = String(r.rows[0].status);
   const out = { status };
@@ -302,8 +302,12 @@ app.get('/api/status', limit('status', 120, 60 * 1000), ah(async (req, res) => {
     const t = releaseAt ? new Date(releaseAt).getTime() : NaN;
     const sid = Number(r.rows[0].id);
     touch('m', sid);
-    if (!isNaN(t) && Date.now() >= t && (await getSetting('link'))) {
-      out.link = '/go/' + sid + '-' + goSig(sid);
+    const prem = Number(r.rows[0].premium) === 1, lk = await getSetting('link'), le = await getSetting('linkEvents');
+    if (prem) out.premium = true;
+    if (!isNaN(t) && Date.now() >= t && (lk || (prem && le))) {
+      const base = '/go/' + sid + '-' + goSig(sid);
+      if (lk) out.link = base;
+      if (prem) { out.links = []; if (lk) out.links.push({ k: 'spots', url: base }); if (le) out.links.push({ k: 'events', url: base + '?k=events' }); }
       if (!seenLinked.has(sid)) { seenLinked.add(sid); await db.execute({ sql: 'INSERT OR IGNORE INTO link_stats(sub_id,first_seen) VALUES(?,?)', args: [sid, Date.now()] }); }
     }
   }
@@ -312,8 +316,8 @@ app.get('/api/status', limit('status', 120, 60 * 1000), ah(async (req, res) => {
 
 /* ---- Admin ---- */
 app.get('/api/admin/submissions', needAdmin, ah(async (req, res) => {
-  const r = await db.execute('SELECT id,plate,insta,brand,model,status,created_at,consent_at,reject_reason FROM submissions ORDER BY id DESC');
-  res.json(r.rows.map((x) => ({ id: Number(x.id), plate: x.plate, insta: x.insta, brand: x.brand, model: x.model, status: x.status, created_at: Number(x.created_at), consent_at: x.consent_at == null ? null : Number(x.consent_at), reason: String(x.reject_reason || '') })));
+  const r = await db.execute('SELECT id,plate,insta,brand,model,status,created_at,consent_at,reject_reason,premium FROM submissions ORDER BY id DESC');
+  res.json(r.rows.map((x) => ({ id: Number(x.id), plate: x.plate, insta: x.insta, brand: x.brand, model: x.model, status: x.status, created_at: Number(x.created_at), consent_at: x.consent_at == null ? null : Number(x.consent_at), reason: String(x.reject_reason || ''), premium: Number(x.premium) === 1 })));
 }));
 app.get('/api/admin/photo/:id', needAdmin, ah(async (req, res) => {
   const r = await db.execute({ sql: 'SELECT photo FROM submissions WHERE id=?', args: [Number(req.params.id)] });
@@ -360,21 +364,31 @@ app.post('/api/admin/submissions/:id/update', needAdmin, ah(async (req, res) => 
   }
   res.json({ ok: true });
 }));
+app.post('/api/admin/submissions/:id/premium', needAdmin, ah(async (req, res) => {
+  const id = Number(req.params.id), on = req.body && req.body.premium === true ? 1 : 0;
+  const r = await db.execute({ sql: "SELECT insta,plate FROM submissions WHERE id=? AND status='approved'", args: [id] });
+  if (!r.rows.length) return res.status(404).json({ error: 'Nur verifizierte Mitglieder können Premium bekommen.' });
+  await db.execute({ sql: 'UPDATE submissions SET premium=? WHERE id=?', args: [on, id] });
+  await audit(req, on ? 'premium_on' : 'premium_off', '@' + r.rows[0].insta + ' · ' + r.rows[0].plate, '');
+  res.json({ ok: true });
+}));
 app.get('/api/admin/export.csv', needAdmin, ah(async (req, res) => {
   const r = await db.execute("SELECT plate,insta,brand,model FROM submissions WHERE status='approved' ORDER BY plate");
   const cell = (v) => { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; };
   const lines = ['Kennzeichen;Instagram;Marke;Modell'].concat(r.rows.map((x) => [x.plate, '@' + x.insta, x.brand, x.model].map(cell).join(';')));
   res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="kennzeichen-liste.csv"' }).send('\ufeff' + lines.join('\r\n'));
 }));
-app.get('/api/admin/settings', needAdmin, ah(async (req, res) => res.json({ link: await getSetting('link'), releaseAt: await getSetting('releaseAt'), rejectedDays: REJECTED_DAYS, pendingDays: PENDING_DAYS })));
+app.get('/api/admin/settings', needAdmin, ah(async (req, res) => res.json({ link: await getSetting('link'), linkEvents: await getSetting('linkEvents'), releaseAt: await getSetting('releaseAt'), rejectedDays: REJECTED_DAYS, pendingDays: PENDING_DAYS })));
 app.post('/api/admin/settings', needAdmin, ah(async (req, res) => {
-  const link = String(req.body.link || '').trim(), releaseAt = String(req.body.releaseAt || '').trim();
+  const linkEvents = String(req.body.linkEvents || '').trim(), link = String(req.body.link || '').trim(), releaseAt = String(req.body.releaseAt || '').trim();
   if (link && !/^https?:\/\//i.test(link)) return res.status(400).json({ error: 'Link muss mit http:// oder https:// beginnen.' });
+  if (linkEvents && !/^https?:\/\//i.test(linkEvents)) return res.status(400).json({ error: 'Events-Link muss mit http:// oder https:// beginnen.' });
   if (releaseAt && isNaN(new Date(releaseAt).getTime())) return res.status(400).json({ error: 'Ungültiges Datum.' });
   const oldLink = await getSetting('link'), oldRel = await getSetting('releaseAt');
-  await setSetting('link', link); await setSetting('releaseAt', releaseAt);
+  const oldEv = await getSetting('linkEvents'); await setSetting('linkEvents', linkEvents); await setSetting('link', link); await setSetting('releaseAt', releaseAt);
   const ch = [];
   if ((oldLink || '') !== link) ch.push('Link geändert');
+  if ((oldEv || '') !== linkEvents) ch.push('Events-Link geändert');
   if ((oldRel || '') !== releaseAt) ch.push('Timer geändert: ' + (releaseAt || 'leer'));
   if (ch.length) await audit(req, 'settings', 'Einstellungen', ch.join('; '));
   res.json({ ok: true });
@@ -386,8 +400,9 @@ app.get('/go/:code', limit('go', 60, 60 * 1000), ah(async (req, res) => {
   const m = /^(\d+)-([0-9a-f]{16})$/.exec(req.params.code);
   if (!m || !safeEq(m[2], goSig(m[1]))) return res.status(404).end();
   const id = Number(m[1]);
-  const r = await db.execute({ sql: "SELECT id FROM submissions WHERE id=? AND status='approved'", args: [id] });
-  const link = await getSetting('link'), ra = await getSetting('releaseAt'), t = ra ? new Date(ra).getTime() : NaN;
+  const r = await db.execute({ sql: "SELECT id,premium FROM submissions WHERE id=? AND status='approved'", args: [id] });
+  const ev = req.query.k === 'events';
+  const link = ev ? (r.rows.length && Number(r.rows[0].premium) === 1 ? await getSetting('linkEvents') : '') : await getSetting('link'), ra = await getSetting('releaseAt'), t = ra ? new Date(ra).getTime() : NaN;
   if (!r.rows.length || !link || isNaN(t) || Date.now() < t) return res.status(404).end();
   const ipH = crypto.createHash('sha256').update(SECRET + req.ip).digest('hex').slice(0, 8);
   const cur = await db.execute({ sql: 'SELECT ips FROM link_stats WHERE sub_id=?', args: [id] });
@@ -750,6 +765,9 @@ app.post('/api/admin/bj/:a', needAdmin, limit('bj', 400, 60 * 1000), ah(async (r
 }));
 
 
+const _idx = path.join(__dirname, 'public', 'index.html');
+console.log('Ordner:', __dirname, '| public/index.html vorhanden:', require('fs').existsSync(_idx));
+app.get('/', (req, res) => require('fs').existsSync(_idx) ? res.sendFile(_idx) : res.status(500).type('text').send('Server läuft, aber public/index.html fehlt in ' + __dirname + '. Bitte den Ordner "public" ins Repository hochladen.'));
 app.get("/sw.js", (req, res) => res.set("Cache-Control", "no-cache").type("js").sendFile(path.join(__dirname, "public", "sw.js")));
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'public', 'admin.html')));

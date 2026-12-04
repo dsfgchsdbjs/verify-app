@@ -11,7 +11,7 @@ rejBadge:'Abgelehnt',rejMsg:'Deine letzte Anfrage wurde abgelehnt. Du kannst es 
 pendTitle:'Wird geprüft …',pendText:'Deine Angaben sind eingegangen. Diese Seite aktualisiert sich automatisch, sobald du freigegeben bist.',pendBadge:'Warten auf Freigabe',
 proof:'Wichtig: Auf dem Foto muss ein Zettel mit deinem Instagram-Namen und dem heutigen Datum neben dem Auto liegen. Das Kennzeichen muss lesbar sein.',r_plate:'Das Kennzeichen auf dem Foto ist nicht lesbar.',r_proof:'Der Zettel mit Instagram-Name und Datum fehlt auf dem Foto.',r_photo:'Das Foto passt nicht zu Auto oder Kennzeichen.',r_insta:'Der Instagram-Name stimmt nicht.',reasonLbl:'Grund: ',
 banTitle:'Zugang entzogen',banText:'Dein Zugang wurde entzogen. Eine erneute Anfrage mit diesen Angaben ist nicht möglich.',err_banned:'Für diese Angaben ist keine Anfrage möglich.',
-soon:'SOON',d:'Tage',h:'Std',m:'Min',s:'Sek',open:'Link öffnen',
+spots:'Normale Spots',events:'Premium Events',soon:'SOON',d:'Tage',h:'Std',m:'Min',s:'Sek',open:'Link öffnen',
 err_spam:'Bitte kurz warten und noch einmal senden.',err_consent:'Bitte stimme der Speicherung deiner Daten zu.',err_input:'Bitte Kennzeichen und gültigen Instagram-Namen angeben.',err_brand:'Bitte die Automarke angeben.',err_photo:'Bitte ein gültiges Bild hochladen.',err_dup:'Für dieses Kennzeichen oder diesen Instagram-Namen gibt es bereits eine Anfrage.',err_rate:'Zu viele Versuche. Bitte später erneut probieren.',err_server:'Serverfehler. Bitte später erneut probieren.',err_net:'Keine Verbindung. Bitte erneut versuchen.'},
 en:{title:'Verification',sub:'You need to verify yourself briefly before you get access.',plate:'License plate',platePh:'e.g. M-AB 1234',photo:'Photo of the car',brand:'Car brand',brandPh:'e.g. BMW',model:'Model (optional)',modelPh:'e.g. M3',insta:'Instagram name',send:'Submit',
 consent:'I agree that my details (license plate, photo, brand, Instagram name) are stored for verification. Rejected requests are deleted automatically after {r} days, unprocessed ones after {p} days.',contact:' Deletion requests to: ',
@@ -19,7 +19,7 @@ rejBadge:'Rejected',rejMsg:'Your last request was rejected. You can try again wi
 pendTitle:'Under review …',pendText:'Your details have been received. This page updates automatically as soon as you are approved.',pendBadge:'Waiting for approval',
 proof:'Important: The photo must show a note with your Instagram name and today’s date next to the car. The license plate must be readable.',r_plate:'The license plate is not readable in the photo.',r_proof:'The note with Instagram name and date is missing in the photo.',r_photo:'The photo does not match the car or license plate.',r_insta:'The Instagram name does not match.',reasonLbl:'Reason: ',
 banTitle:'Access revoked',banText:'Your access has been revoked. A new request with these details is not possible.',err_banned:'No request is possible with these details.',
-soon:'SOON',d:'Days',h:'Hrs',m:'Min',s:'Sec',open:'Open link',
+spots:'Regular spots',events:'Premium events',soon:'SOON',d:'Days',h:'Hrs',m:'Min',s:'Sec',open:'Open link',
 err_spam:'Please wait a moment and send again.',err_consent:'Please agree to the storage of your data.',err_input:'Please enter a license plate and a valid Instagram name.',err_brand:'Please enter the car brand.',err_photo:'Please upload a valid image.',err_dup:'A request already exists for this license plate or Instagram name.',err_rate:'Too many attempts. Please try again later.',err_server:'Server error. Please try again later.',err_net:'No connection. Please try again.'},
 fr:{title:'Vérification',sub:'Tu dois d’abord te faire vérifier brièvement pour obtenir l’accès.',plate:'Plaque d’immatriculation',platePh:'ex. M-AB 1234',photo:'Photo de la voiture',brand:'Marque',brandPh:'ex. BMW',model:'Modèle (facultatif)',modelPh:'ex. M3',insta:'Nom Instagram',send:'Envoyer',
 consent:'J’accepte que mes données (plaque, photo, marque, nom Instagram) soient enregistrées pour la vérification. Les demandes refusées sont supprimées automatiquement après {r} jours, celles non traitées après {p} jours.',contact:' Demande de suppression à : ',
@@ -27,7 +27,7 @@ rejBadge:'Refusé',rejMsg:'Ta dernière demande a été refusée. Tu peux réess
 pendTitle:'Vérification en cours …',pendText:'Tes informations ont été reçues. Cette page se met à jour automatiquement dès que tu es validé.',pendBadge:'En attente de validation',
 proof:'Important : la photo doit montrer un papier avec ton nom Instagram et la date du jour à côté de la voiture. La plaque doit être lisible.',r_plate:'La plaque n’est pas lisible sur la photo.',r_proof:'Le papier avec le nom Instagram et la date manque sur la photo.',r_photo:'La photo ne correspond pas à la voiture ou à la plaque.',r_insta:'Le nom Instagram ne correspond pas.',reasonLbl:'Raison : ',
 banTitle:'Accès retiré',banText:'Ton accès a été retiré. Une nouvelle demande avec ces informations n’est pas possible.',err_banned:'Aucune demande n’est possible avec ces informations.',
-soon:'BIENTÔT',d:'Jours',h:'H',m:'Min',s:'Sec',open:'Ouvrir le lien',
+spots:'Spots classiques',events:'Événements premium',soon:'BIENTÔT',d:'Jours',h:'H',m:'Min',s:'Sec',open:'Ouvrir le lien',
 err_spam:'Merci d’attendre un instant et de renvoyer.',err_consent:'Merci d’accepter l’enregistrement de tes données.',err_input:'Merci d’indiquer une plaque et un nom Instagram valides.',err_brand:'Merci d’indiquer la marque.',err_photo:'Merci d’envoyer une image valide.',err_dup:'Une demande existe déjà pour cette plaque ou ce nom Instagram.',err_rate:'Trop de tentatives. Réessaie plus tard.',err_server:'Erreur du serveur. Réessaie plus tard.',err_net:'Pas de connexion. Réessaie.'}
 };
 var lang=null;try{lang=localStorage.getItem('lang')}catch(e){}
@@ -165,11 +165,14 @@ function soon(r){
     try{
       var j=await (await fetch('/api/status?token='+encodeURIComponent(localStorage.getItem(TK)))).json();
       if(j.status!=='approved'){return check()}
-      if(j.link){view.r=j;var a=document.createElement('a');a.className='go';a.textContent=t('open');a.href=j.link;a.target='_blank';a.rel='noopener';a.oncontextmenu=function(){try{fetch('/api/linkevent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:localStorage.getItem(TK)}),keepalive:true})}catch(e){}};var lk=document.getElementById('lk');lk.innerHTML='';lk.appendChild(a)}
+      view.r=j;var lk=document.getElementById('lk');lk.innerHTML='';
+      var items=j.links&&j.links.length?j.links:(j.link?[{k:'spots',url:j.link}]:[]);
+      if(j.premium)lk.innerHTML='<div style="margin-bottom:8px;font-weight:700">★ Premium</div>';
+      items.forEach(function(x){var a=document.createElement('a');a.className='go';a.style.display='block';a.style.margin='8px auto';a.textContent=j.premium?t(x.k==='events'?'events':'spots'):t('open');a.href=x.url;a.target='_blank';a.rel='noopener';a.oncontextmenu=function(){try{fetch('/api/linkevent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:localStorage.getItem(TK)}),keepalive:true})}catch(e){}};lk.appendChild(a)});
     }catch(e){}
   }
   show();tick=setInterval(show,1000);
-  if(r.link){linkShown=true;clearInterval(tick);fetchLink()}
+  if(r.link||r.links){linkShown=true;clearInterval(tick);fetchLink()}
   poll=setInterval(async function(){
     try{var j=await (await fetch('/api/status?token='+encodeURIComponent(localStorage.getItem(TK)))).json();if(j.status!=='approved')check()}catch(e){}
   },30000);

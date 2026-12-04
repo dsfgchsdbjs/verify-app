@@ -152,7 +152,7 @@ function memRender(){
   document.getElementById('cnt').textContent=l.length+' verifizierte Fahrzeuge';
   var el=document.getElementById('pl');
   el.innerHTML=l.length?l.map(function(r){
-    return '<div class="lrow" style="flex-wrap:wrap"><img loading="lazy" src="'+photo(r)+'" alt=""><div class="mid"><span class="plate" style="color:var(--tx)">'+esc(r.plate)+'</span><br>'+car(r)+' · @'+esc(r.insta)+'</div><div class="row" style="flex-basis:100%"><button class="ghost small" data-a="edit" data-id="'+r.id+'">Bearbeiten</button><button class="no small" data-a="ban" data-id="'+r.id+'">Sperren</button><button class="no small" data-a="del" data-id="'+r.id+'">Entfernen</button></div></div>';
+    return '<div class="lrow" style="flex-wrap:wrap"><img loading="lazy" src="'+photo(r)+'" alt=""><div class="mid"><span class="plate" style="color:var(--tx)">'+esc(r.plate)+'</span>'+(r.premium?' <span class="badge ok">★ Premium</span>':'')+'<br>'+car(r)+' · @'+esc(r.insta)+'</div><div class="row" style="flex-basis:100%"><button class="ghost small" data-a="edit" data-id="'+r.id+'">Bearbeiten</button><button class="ghost small" data-a="prem" data-id="'+r.id+'">'+(r.premium?'★ Premium entziehen':'★ Premium geben')+'</button><button class="no small" data-a="ban" data-id="'+r.id+'">Sperren</button><button class="no small" data-a="del" data-id="'+r.id+'">Entfernen</button></div></div>';
   }).join(''):'<p class="sub">Keine Treffer.</p>';
   el.querySelectorAll('button').forEach(function(b){b.onclick=function(){memAct(b)}});
 }
@@ -160,6 +160,7 @@ async function memAct(b){
   var id=Number(b.dataset.id),a=b.dataset.a,r=rows.filter(function(x){return x.id===id})[0];if(!r)return;
   try{
     if(a==='edit'){editDlg(r);return}
+    if(a==='prem'){await api('/api/admin/submissions/'+id+'/premium',{premium:!r.premium})}
     if(a==='ban'){if(!confirm('@'+r.insta+' ('+r.plate+') sperren? Der Zugang endet sofort und diese Angaben können nicht mehr neu angefragt werden.'))return;await api('/api/admin/submissions/'+id+'/status',{status:'banned'})}
     if(a==='del'){if(!confirm('@'+r.insta+' ('+r.plate+') entfernen? Der Zugang endet sofort. Die Person kann eine neue Anfrage stellen.'))return;await api('/api/admin/submissions/'+id+'/status',{status:'delete'})}
     await reload();
@@ -195,7 +196,7 @@ async function tLog(){
   }).join('');
 }
 /* ---- Protokoll ---- */
-var ACT={approved:'hat freigegeben',rejected:'hat abgelehnt',banned:'hat gesperrt',pending:'hat zurück auf „Offen“ gesetzt',delete:'hat entfernt',edit:'hat bearbeitet',settings:'hat die Einstellungen geändert',admin_new:'hat einen Admin angelegt',admin_reset:'hat ein Admin-Passwort zurückgesetzt',admin_del:'hat einen Admin gelöscht',login:'hat sich angemeldet',login_fail:'Fehlgeschlagener Login',login_lock:'Konto wegen Fehlversuchen kurz gesperrt'};
+var ACT={approved:'hat freigegeben',rejected:'hat abgelehnt',banned:'hat gesperrt',pending:'hat zurück auf „Offen“ gesetzt',delete:'hat entfernt',edit:'hat bearbeitet',premium_on:'hat Premium vergeben',premium_off:'hat Premium entzogen',settings:'hat die Einstellungen geändert',admin_new:'hat einen Admin angelegt',admin_reset:'hat ein Admin-Passwort zurückgesetzt',admin_del:'hat einen Admin gelöscht',login:'hat sich angemeldet',login_fail:'Fehlgeschlagener Login',login_lock:'Konto wegen Fehlversuchen kurz gesperrt'};
 var ACTCOL={approved:'ok',rejected:'no',banned:'no',delete:'no',admin_del:'no',login_fail:'no',login_lock:'no'};
 var REAS={plate:'Kennzeichen unleserlich',note:'Zettel fehlt',photo:'Foto passt nicht',insta:'Instagram passt nicht'};
 async function tAct(){
@@ -418,14 +419,15 @@ function galRender(){
 function tSet(){
   var local='';
   if(cfg.releaseAt){var d=new Date(cfg.releaseAt);if(!isNaN(d)){d.setMinutes(d.getMinutes()-d.getTimezoneOffset());local=d.toISOString().slice(0,16)}}
-  document.getElementById('body').innerHTML='<div class="card"><b>Link &amp; Timer</b><label>Link, der freigeschaltet wird</label><input type="url" id="lnk" placeholder="https://…">'+
+  document.getElementById('body').innerHTML='<div class="card"><b>Link &amp; Timer</b><label>Link für normale Spots</label><input type="url" id="lnk" placeholder="https://…">'+
+  '<label>Link für Premium Events (nur Premium-Mitglieder)</label><input type="url" id="lnk2" placeholder="https://…">'+
   '<label>Timer endet am</label><input type="datetime-local" id="rel"><button class="full" id="save">Speichern</button><div class="msg" id="sm"></div>'+
   '<div class="msg">Freigegebene Nutzer sehen „SOON“ und den Timer. Nach Ablauf erscheint der Link-Button. Der Link wird erst dann vom Server ausgeliefert.</div></div>'+
   '<div class="card"><b>Datenschutz</b><div class="msg">Abgelehnte Anfragen werden nach '+cfg.rejectedDays+' Tagen, unbearbeitete nach '+cfg.pendingDays+' Tagen automatisch gelöscht. Freigegebene bleiben, bis du sie löschst. Pro Kennzeichen und Instagram-Name ist nur eine offene oder freigegebene Anfrage möglich.</div></div>';
-  document.getElementById('lnk').value=cfg.link||'';document.getElementById('rel').value=local;
+  document.getElementById('lnk').value=cfg.link||'';document.getElementById('lnk2').value=cfg.linkEvents||'';document.getElementById('rel').value=local;
   document.getElementById('save').onclick=async function(){
     var v=document.getElementById('rel').value,m=document.getElementById('sm');
-    try{await api('/api/admin/settings',{link:document.getElementById('lnk').value,releaseAt:v?new Date(v).toISOString():''});m.textContent='Gespeichert.'}catch(e){m.textContent=e.message}
+    try{await api('/api/admin/settings',{link:document.getElementById('lnk').value,linkEvents:document.getElementById('lnk2').value,releaseAt:v?new Date(v).toISOString():''});m.textContent='Gespeichert.'}catch(e){m.textContent=e.message}
   };
 }
 boot();
